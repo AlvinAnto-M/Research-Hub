@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+    function verifiedOwner(userId) {
+      return owns(userId)
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.token.email_verified == true;
+    }
+    match /userProfiles/{userId} {
+      allow read: if verifiedOwner(userId);
+      allow create, update: if verifiedOwner(userId) && request.resource.data.id == userId;
+      allow delete: if verifiedOwner(userId);
+      match /bookmarks/{bookmarkId} {
+        allow read: if owns(userId);
+        allow write: if verifiedOwner(userId);
+      }
+      match /projects/{projectId} {
+        allow read, delete: if verifiedOwner(userId);
+        allow create, update: if verifiedOwner(userId)
+          && request.resource.data.id == projectId
+          && request.resource.data.name is string
+          && request.resource.data.lead is string
+          && request.resource.data.team is list
+          && request.resource.data.progress is number
+          && request.resource.data.progress >= 0
+          && request.resource.data.progress <= 100
+          && request.resource.data.status in ['Not Started', 'In Progress', 'On Hold', 'Completed'];
+      }
+    }
+  }
+}
